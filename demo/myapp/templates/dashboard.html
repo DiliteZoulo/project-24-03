@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Request Tracker</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+    <style>
+        :root {
+            --grid-spacing-vertical: 1.5rem;
+            --grid-spacing-horizontal: 1.5rem;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            padding: 1.5rem;
+            border: 1px solid var(--form-element-border-color);
+            border-radius: 0.25rem;
+            background-color: var(--card-background-color);
+        }
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--form-element-valid-border-color);
+        }
+        .stat-label {
+            font-size: 0.875rem;
+            color: var(--muted-color);
+            margin-top: 0.5rem;
+        }
+        .error-card {
+            border-left: 4px solid #d32f2f;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            background-color: rgba(211, 47, 47, 0.05);
+        }
+        table {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <header>
+            <h1>📊 Dashboard - Request Tracker</h1>
+            <nav>
+                <form action="{% url 'logout' %}" method="post" style="margin: 0; display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="secondary">Se déconnecter</button>
+                </form>
+            </nav>
+        </header>
+
+        <!-- Statistiques principales -->
+        <section>
+            <h2>Statistiques</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">{{ total_requests }}</div>
+                    <div class="stat-label">Requêtes totales</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ requests_24h }}</div>
+                    <div class="stat-label">Requêtes (dernières 24h)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ avg_response_time }}ms</div>
+                    <div class="stat-label">Temps moyen de réponse</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #d32f2f;">{{ errors_count }}</div>
+                    <div class="stat-label">Erreurs (4xx, 5xx)</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Requêtes par type -->
+        <section>
+            <h2>Requêtes par Type</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Type</th>
+                        <th>Nombre</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in requests_by_type %}
+                    <tr>
+                        <td><strong>{{ item.request_type }}</strong></td>
+                        <td>{{ item.count }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2">Aucune donnée</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Top Endpoints -->
+        <section>
+            <h2>🎯 Top Endpoints</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Endpoint</th>
+                        <th>Nombre de requêtes</th>
+                        <th>Temps moyen (ms)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for endpoint in top_endpoints %}
+                    <tr>
+                        <td><code>{{ endpoint.endpoint }}</code></td>
+                        <td>{{ endpoint.count }}</td>
+                        <td>{{ endpoint.avg_response|floatformat:2 }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3">Aucune donnée</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Modèles IA utilisés -->
+        <section>
+            <h2>🤖 Modèles IA Utilisés</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Modèle</th>
+                        <th>Nombre d'appels</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for model in ai_models %}
+                    <tr>
+                        <td>{{ model.ai_model_name }}</td>
+                        <td>{{ model.count }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2">Aucun modèle IA utilisé</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Erreurs récentes -->
+        {% if recent_errors %}
+        <section>
+            <h2>⚠️ Erreurs Récentes</h2>
+            {% for error in recent_errors %}
+            <div class="error-card">
+                <strong>{{ error.timestamp|date:"d/m/Y H:i" }}</strong> - 
+                {{ error.request_type }} {{ error.endpoint }}<br>
+                <small>{{ error.error_message }}</small>
+            </div>
+            {% endfor %}
+        </section>
+        {% endif %}
+
+        <!-- Dernières requêtes -->
+        <section>
+            <h2>📝 Dernières Requêtes</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Endpoint</th>
+                        <th>Status</th>
+                        <th>Temps (ms)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for req in recent_requests %}
+                    <tr>
+                        <td>{{ req.timestamp|date:"d/m/Y H:i:s" }}</td>
+                        <td><strong>{{ req.request_type }}</strong></td>
+                        <td><code>{{ req.endpoint }}</code></td>
+                        <td>
+                            {% if req.status_code >= 400 %}
+                                <span style="color: #d32f2f;">❌ {{ req.status_code }}</span>
+                            {% else %}
+                                <span style="color: #388e3c;">✅ {{ req.status_code }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ req.response_time|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </main>
+</body>
+</html>
